@@ -82,6 +82,7 @@
             overflow-y: scroll;
             /* Fix browser chrome height — prevents auto-hide on scroll */
             height: -webkit-fill-available;
+            overscroll-behavior: none;
         }
         ::-webkit-scrollbar { display: none; }
         * { scrollbar-width: none; -ms-overflow-style: none; }
@@ -615,45 +616,70 @@
             font-family: 'Roboto', sans-serif;
         }
 
-        /* Pull to Refresh Styles */
-        .ptr-indicator {
-            width: 100%;
-            height: 0px;
-            overflow: hidden;
+        /* ── PULL TO REFRESH ── */
+        #ptrOverlay {
+            position: fixed;
+            top: env(safe-area-inset-top, 0px);
+            left: 0; right: 0;
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+        }
+        #ptrBubble {
+            position: absolute;
+            top: 0;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--glass-bg, rgba(255,255,255,0.92));
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border, rgba(0,0,0,0.09));
+            box-shadow: 0 4px 24px rgba(0,0,0,0.14);
             display: flex;
             align-items: center;
             justify-content: center;
-            background: transparent;
-            transition: height 0.1s ease, opacity 0.1s ease;
+            /* JS controls transform/opacity entirely — no CSS default transition */
             opacity: 0;
+            transform: translateY(-60px) scale(0.5);
         }
+        /* The SVG wrapper — JS rotates this for progress, CSS animates it for spin */
+        #ptrSvg {
+            width: 22px;
+            height: 22px;
+            display: block;
+        }
+        #ptrTrackCircle {
+            fill: none;
+            stroke: rgba(26,173,58,0.15);
+            stroke-width: 2.5;
+        }
+        #ptrArcCircle {
+            fill: none;
+            stroke: #1aad3a;
+            stroke-width: 2.5;
+            stroke-linecap: round;
+            /* circumference of r=8: 2π×8 ≈ 50.27 */
+            stroke-dasharray: 50.27;
+            stroke-dashoffset: 50.27; /* starts empty */
+            transform-origin: center;
+            transform: rotate(-90deg); /* start from top */
+        }
+        body.dark #ptrArcCircle { stroke: #4cd964; }
+        body.dark #ptrTrackCircle { stroke: rgba(76,217,100,0.15); }
 
-        .ptr-indicator.pulling {
-            opacity: 1;
+        @keyframes ptrSpinAnim {
+            0%   { transform: rotate(-90deg); }
+            100% { transform: rotate(270deg); }
         }
-
-        .ptr-indicator.refreshing {
-            height: 50px;
-            opacity: 1;
+        /* When loading: arc stays full, SVG spins */
+        #ptrOverlay.ptr-loading #ptrSvg {
+            animation: ptrSpinAnim 0.75s linear infinite;
         }
-
-        .ptr-spinner {
-            width: 24px;
-            height: 24px;
-            border: 2px solid rgba(26,173,58,0.2);
-            border-top-color: #1aad3a;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-        body.dark .ptr-spinner {
-            border-color: rgba(76,217,100,0.2);
-            border-top-color: #4cd964;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
+        #ptrOverlay.ptr-loading #ptrArcCircle {
+            stroke-dashoffset: 12.6; /* 75% arc shown */
+            transform: rotate(-90deg);
         }
 
 
@@ -1467,13 +1493,20 @@
 
     <div id="app" class="max-w-2xl mx-auto min-h-screen relative">
 
-        <section id="homePage" class="page active">
-            <div class="ptr-indicator">
-                <div class="ptr-spinner"></div>
+        <!-- Pull-to-refresh -->
+        <div id="ptrOverlay">
+            <div id="ptrBubble">
+                <svg id="ptrSvg" viewBox="0 0 22 22" xmlns="http://www.w3.org/2000/svg">
+                    <circle id="ptrTrackCircle" cx="11" cy="11" r="8"/>
+                    <circle id="ptrArcCircle"   cx="11" cy="11" r="8"/>
+                </svg>
             </div>
+        </div>
+
+        <section id="homePage" class="page active">
             <div class="sticky top-0 z-20 backdrop-blur bg-[var(--paper)]/80 border-b border-[var(--line)] page-header-gutter py-2 flex items-center justify-between">
                 <h2 class="text-xl font-semibold">HashTree<span style="color: #1aad3a;">.World</span></h2>
-                <div class="relative">
+                <div class="relative -mr-[11px]">
                     <button id="homeMenuBtn" class="w-10 h-10 flex items-center justify-center text-[var(--muted)] transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
                     </button>
@@ -1488,9 +1521,6 @@
         </section>
 
         <section id="writePage" class="page">
-            <div class="ptr-indicator">
-                <div class="ptr-spinner"></div>
-            </div>
             <div class="px-5 py-4 space-y-5 max-w-xl mx-auto">
                 <div class="space-y-4">
                     <input id="storyTitle" class="w-full border-b border-[var(--line)] py-3 text-lg"
@@ -1543,9 +1573,6 @@
         </section>
 
         <section id="searchPage" class="page">
-            <div class="ptr-indicator">
-                <div class="ptr-spinner"></div>
-            </div>
 
             <div
                 class="sticky top-0 z-20 backdrop-blur bg-[var(--paper)]/80 border-b border-[var(--line)] page-header-gutter pt-4 pb-3">
@@ -1567,13 +1594,10 @@
         </section>
 
         <section id="notificationsPage" class="page">
-            <div class="ptr-indicator">
-                <div class="ptr-spinner"></div>
-            </div>
 
             <div class="sticky top-0 z-20 backdrop-blur bg-[var(--paper)]/80 border-b border-[var(--line)] page-header-gutter py-2 flex items-center justify-between">
                 <h2 class="text-xl font-semibold">Notifications</h2>
-                <div class="relative">
+                <div class="relative -mr-[11px]">
                     <button id="notifMenuBtn" class="w-10 h-10 flex items-center justify-center text-[var(--muted)] transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
                     </button>
@@ -1589,9 +1613,6 @@
         </section>
 
         <section id="profilePage" class="page">
-            <div class="ptr-indicator">
-                <div class="ptr-spinner"></div>
-            </div>
 
             <div id="profileCover" class="w-full h-40 bg-cover bg-center relative"
                 style="background-image: url('https://i.pravatar.cc/400?img=12');">
@@ -4716,52 +4737,136 @@
         function setupPullToRefresh(pageId, callback) {
             const page = document.getElementById(pageId);
             if (!page) return;
-            const indicator = page.querySelector('.ptr-indicator');
 
-            let startY = 0;
-            let currentY = 0;
-            let pullDelta = 0;
-            const threshold = 70;
+            const overlay = document.getElementById('ptrOverlay');
+            const bubble  = document.getElementById('ptrBubble');
+            const arc     = document.getElementById('ptrArcCircle');
 
-            page.addEventListener('touchstart', (e) => {
-                if (window.scrollY === 0) {
-                    startY = e.touches[0].pageY;
-                    indicator.classList.add('pulling');
-                } else {
-                    startY = 0;
-                }
+            // r=8 circle circumference = 2π×8 = 50.27
+            const CIRCUM     = 50.27;
+            const THRESHOLD  = 80;   // px pull to trigger
+            const HAPTIC_THRESHOLD = 80; // px pull before vibrate (same as trigger)
+            const MAX_TRAVEL = 110;  // max bubble travel (px, rubber-banded)
+
+            let startY        = 0;
+            let currentDelta  = 0;
+            let active        = false;
+            let refreshing    = false;
+            let raf           = null;
+            let didVibrate    = false;  // fire haptic only once per pull
+
+            function triggerHaptic() {
+                try {
+                    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics) {
+                        window.Capacitor.Plugins.Haptics.impact({ style: 'Heavy' });
+                    } else {
+                        navigator.vibrate && navigator.vibrate(28);
+                    }
+                } catch(e) {}
+            }
+
+            // ── core render: called every touchmove frame ──────────────────────
+            function render(delta) {
+                // Clamp delta so it can't go negative
+                delta = Math.max(0, delta);
+
+                // Rubber-band: travels fast at first, slows asymptotically
+                const travel   = MAX_TRAVEL * (1 - Math.exp(-delta / (THRESHOLD * 0.9)));
+                const progress = Math.min(delta / THRESHOLD, 1);
+
+                // Bubble: grow from scale 0.4→1, fade 0→1, slide down from -60→travel
+                const scale   = 0.4 + progress * 0.6;
+                const opacity = Math.min(progress * 2, 1);
+                const y       = -60 + travel;
+
+                // No CSS transition — pure JS direct drive
+                bubble.style.transition = 'none';
+                bubble.style.transform  = `translateY(${y}px) scale(${scale})`;
+                bubble.style.opacity    = opacity;
+
+                // Arc fills proportionally — empty at 0, full at THRESHOLD
+                arc.style.strokeDashoffset = CIRCUM * (1 - progress * 0.85);
+            }
+
+            // ── snap to locked refresh position ────────────────────────────────
+            function snapToRefresh() {
+                bubble.style.transition = 'transform 0.32s cubic-bezier(0.34,1.4,0.64,1), opacity 0.2s ease';
+                bubble.style.transform  = 'translateY(20px) scale(1)';
+                bubble.style.opacity    = '1';
+                arc.style.strokeDashoffset = '12.6'; // 75% arc ready for spin
+            }
+
+            // ── retreat back above screen ──────────────────────────────────────
+            function retreat() {
+                bubble.style.transition = 'transform 0.3s cubic-bezier(0.4,0,0.6,1), opacity 0.22s ease';
+                bubble.style.transform  = 'translateY(-60px) scale(0.4)';
+                bubble.style.opacity    = '0';
+                arc.style.strokeDashoffset = CIRCUM;
+            }
+
+            // ── touchstart ─────────────────────────────────────────────────────
+            window.addEventListener('touchstart', (e) => {
+                // Only handle if this page is currently active
+                if (_currentPageId !== pageId) return;
+                if (refreshing) return;
+                // Must be at the very top — allow 4px tolerance for rubber-banding
+                if (window.scrollY > 4) return;
+                startY       = e.touches[0].pageY;
+                currentDelta = 0;
+                active       = true;
+                didVibrate   = false;
             }, { passive: true });
 
-            page.addEventListener('touchmove', (e) => {
-                if (startY === 0) return;
-                currentY = e.touches[0].pageY;
-                pullDelta = currentY - startY;
+            // ── touchmove ──────────────────────────────────────────────────────
+            window.addEventListener('touchmove', (e) => {
+                if (_currentPageId !== pageId) return;
+                if (!active || refreshing) return;
+                currentDelta = e.touches[0].pageY - startY;
+                if (currentDelta <= 0) { currentDelta = 0; return; }
 
-                if (pullDelta > 0) {
-                    let displayHeight = Math.min(pullDelta * 0.4, threshold + 20);
-                    indicator.style.height = `${displayHeight}px`;
+                // Fire haptic exactly once when crossing the threshold
+                if (currentDelta >= HAPTIC_THRESHOLD && !didVibrate) {
+                    didVibrate = true;
+                    triggerHaptic();
+                } else if (currentDelta < HAPTIC_THRESHOLD) {
+                    didVibrate = false; // reset if pulled back below threshold
                 }
+
+                if (raf) cancelAnimationFrame(raf);
+                raf = requestAnimationFrame(() => render(currentDelta));
             }, { passive: true });
 
-            page.addEventListener('touchend', () => {
-                if (startY === 0) return;
+            // ── touchend ───────────────────────────────────────────────────────
+            window.addEventListener('touchend', () => {
+                if (_currentPageId !== pageId) return;
+                if (raf) { cancelAnimationFrame(raf); raf = null; }
+                if (!active || refreshing) { active = false; return; }
+                active = false;
 
-                if (pullDelta * 0.4 >= threshold) {
-                    indicator.style.height = `${50}px`;
-                    indicator.classList.remove('pulling');
-                    indicator.classList.add('refreshing');
+                if (currentDelta >= THRESHOLD) {
+                    // TRIGGER
+                    refreshing = true;
+                    snapToRefresh();
+                    setTimeout(() => overlay.classList.add('ptr-loading'), 200);
 
                     callback(() => {
-                        indicator.style.height = '0px';
-                        indicator.classList.remove('refreshing');
+                        overlay.classList.remove('ptr-loading');
+                        retreat();
+                        setTimeout(() => { refreshing = false; }, 350);
                     });
                 } else {
-                    indicator.style.height = '0px';
-                    indicator.classList.remove('pulling');
+                    // ABORT — finger released before threshold
+                    retreat();
                 }
-                startY = 0;
-                pullDelta = 0;
+                currentDelta = 0;
             });
+
+            window.addEventListener('touchcancel', () => {
+                if (_currentPageId !== pageId) return;
+                if (raf) { cancelAnimationFrame(raf); raf = null; }
+                active = false; currentDelta = 0;
+                if (!refreshing) retreat();
+            }, { passive: true });
         }
 
         /* ------------------------------
