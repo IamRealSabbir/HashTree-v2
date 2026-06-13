@@ -5096,6 +5096,58 @@
             navigator.serviceWorker.register(swURL);
         }
     </script>
+    <script>
+        (function(){
+            // Disable native Android WebView overscroll/bounce while keeping JS pull-to-refresh.
+            try {
+                if (!/Android/i.test(navigator.userAgent)) return;
+
+                function isEditable(el) {
+                    if (!el) return false;
+                    const tag = (el.tagName || '').toUpperCase();
+                    if (tag === 'INPUT' || tag === 'TEXTAREA') return true;
+                    if (el.isContentEditable) return true;
+                    return false;
+                }
+
+                let startY = 0;
+
+                document.addEventListener('touchstart', function(e){
+                    if (!e.touches || e.touches.length !== 1) return;
+                    startY = e.touches[0].clientY;
+                }, { passive: true });
+
+                document.addEventListener('touchmove', function(e){
+                    if (!e.touches || e.touches.length !== 1) return;
+
+                    // Allow interactions inside inputs / editable regions
+                    const target = e.target;
+                    if (isEditable(target) || (target.closest && target.closest('input,textarea,[contenteditable]'))) return;
+
+                    const curY = e.touches[0].clientY;
+                    const delta = curY - startY;
+                    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+                    const clientHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+                    const scrollHeight = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+
+                    // Prevent overscroll at top (pulling down when already at top)
+                    if (scrollTop <= 0 && delta > 0) {
+                        e.preventDefault();
+                        return;
+                    }
+
+                    // Prevent overscroll at bottom (pulling up when already at bottom)
+                    if (scrollTop + clientHeight >= scrollHeight - 1 && delta < 0) {
+                        e.preventDefault();
+                        return;
+                    }
+                }, { passive: false });
+            } catch (err) {
+                // Fail silently — don't break the app if anything unexpected occurs
+                console.error('overscroll-fix:', err);
+            }
+        })();
+    </script>
 </body>
 
 </html>
